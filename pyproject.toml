@@ -11,6 +11,8 @@ dependencies = [
     "marimo>=0.25.2",
     "matplotlib>=3.11.2",
     "pandas>=3.1.1",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
     "seaborn>=0.13.2",
 ]
 
