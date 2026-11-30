@@ -1,8 +1,28 @@
 # Experiments log: hypertension prediction
 
-All numbers are out-of-fold ROC-AUC from **3 repeats of 10-fold stratified cross-validation** (seeds 42, 7, 2026), so every variant was compared with the baseline on **identical splits**. A change counts as real only if it beats the baseline by clearly more than the fold-to-fold noise (|t| > 2 on the paired per-fold differences). Script: `src/train_and_predict_v2.py`.
+## Final submitted version (`src/train_and_predict_final.py`)
 
-## Headline
+The experiments below led to a simpler final pipeline, which is what the slides and `predictions.csv` describe:
+
+- **14 features**: the 11 raw measurements plus `no_mec_exam`, `blood_missing_bmi_present` and `bmi_x_age`. The four clinical ratios were dropped: they are collinear with raw features (Spearman: BMI ~ TyG-BMI +0.95, total ~ non-HDL cholesterol +0.91) and removing them changed no AUC.
+- **Single seed (42)** for CatBoost and LightGBM: seed averaging added only +0.0001 (noise).
+- **Equal 1/3 average** of the three models: it matches nested log-loss (SLSQP) weights with no blend parameters to learn.
+
+| Final model, 3 × 10-fold CV | ROC-AUC | Log loss |
+| --- | --- | --- |
+| Spline logistic regression | 0.7816 | 0.4666 |
+| CatBoost | 0.7831 | 0.4658 |
+| LightGBM | 0.7831 | 0.4657 |
+| **Equal 1/3 blend** | **0.7833** | **0.4654** |
+| Nested SLSQP-weighted blend (for comparison) | 0.7833 | 0.4655 |
+
+Expected test AUC: **0.783 ± 0.008** (Hanley–McNeil s.e. on 5,655 people; 95% range 0.768–0.799). The final script's single 10-fold split gives blend 0.7833, folds from 0.769 to 0.805, and the permutation importances in section 6.
+
+---
+
+The sections below are the experiment history. All numbers are out-of-fold ROC-AUC from **3 repeats of 10-fold stratified cross-validation** (seeds 42, 7, 2026), so every variant was compared with the baseline on **identical splits**. A change counts as real only if it beats the baseline by clearly more than the fold-to-fold noise (|t| > 2 on the paired per-fold differences). These experiments used the 18-feature v2 pipeline, `exp/train_and_predict_v2.py`.
+
+## Headline (v2, 18 features)
 
 | | ROC-AUC |
 | --- | --- |
@@ -11,7 +31,7 @@ All numbers are out-of-fold ROC-AUC from **3 repeats of 10-fold stratified cross
 | Single folds of 1,700 people | 0.768 to 0.805 |
 | Chance variation on the 5,655-person hidden test set | ±0.0077 (1 s.e.); 95% range ≈ 0.768–0.799 |
 
-**Conclusion:** the v1 pipeline is already at this dataset's ceiling. None of the roughly 100 variants below (features, tuning, 11 model families, 6 ways of combining models) improved the AUC beyond noise. The hidden-test score will vary by about ±0.008 from luck alone, which is larger than any difference between the models we tried. Claims of 0.79–0.80 from a single 20% split (s.e. ≈ 0.010) are consistent with a true AUC of about 0.783.
+**Conclusion:** the v1 pipeline is already at this dataset's ceiling. None of the roughly 100 variants below (features, tuning, 11 model families, 6 combining methods across 33 blends) improved the AUC beyond noise. The hidden-test score will vary by about ±0.008 from luck alone, which is larger than any difference between the models we tried. Claims of 0.79–0.80 from a single 20% split (s.e. ≈ 0.010) are consistent with a true AUC of about 0.783.
 
 ## 1. Feature ablation
 
@@ -27,7 +47,7 @@ Remove one engineered feature (or add one candidate) and compare with the full 1
 | Drop `non_hdl_chol` / `tc_hdl_ratio` / `tyg_bmi` / `bun_scr_ratio` | ≈ 0 | ≈ 0 | ≈ 0 | ≈ 0 |
 | Add TG/HDL, TyG, age ≥ 80 flag, missing count, glucose ≥ 126 flag, fasting-sample flag | ≤ 0 | ≈ 0 | ≈ 0 | ≤ 0 |
 
-*Reading:* the engineered features matter for **logistic regression** (+0.009 in total), mainly the two missingness flags and age × BMI. A linear model cannot build interactions or "is this missing" signals by itself, while tree models discover them through splits. The four clinical ratios are neutral but harmless and were kept. None of the six candidate features helped.
+*Reading:* the engineered features matter for **logistic regression** (+0.009 in total), mainly the two missingness flags and age × BMI. A linear model cannot build interactions or "is this missing" signals by itself, while tree models discover them through splits. The four clinical ratios are neutral: they were kept in v2 and dropped in the final version (no change in AUC). None of the six candidate features helped.
 
 ## 2. Tuning (random search; number of trees chosen with staged predictions)
 
@@ -93,19 +113,22 @@ Seed averaging alone: +0.0001 for CatBoost and LightGBM (noise). It is kept in v
 
 **Conclusion of round 2:** About 30 more variants, none better than v1 beyond noise. Around 0.783 is the ceiling of these 11 measurements for every model family tested, linear, kernel, neural, bagged trees and boosted trees alike.
 
-## 6. Permutation importance (LightGBM, held-out folds)
+## 6. Permutation importance (final version: LightGBM, 14 features, 10 folds × 3 shuffles)
 
-AUC drop when a feature is shuffled. Full table in `permutation_importance.csv`.
+AUC drop when a feature is shuffled in held-out folds. Full table in `permutation_importance.csv`, written by the final script.
 
 | Feature | AUC drop |
 | --- | --- |
-| Age | 0.239 |
-| BMI | 0.008 |
-| Missed the exam (`no_mec_exam`) | 0.006 |
-| Age × BMI | 0.002 |
-| Total cholesterol | 0.002 |
-| Creatinine, smoker, no blood test | 0.001 each |
-| All others | < 0.001 |
+| Age | 0.236 |
+| BMI | 0.0093 |
+| Missed the exam (`no_mec_exam`) | 0.0060 |
+| Total cholesterol | 0.0036 |
+| Age × BMI | 0.0027 |
+| Creatinine | 0.0020 |
+| Smoker | 0.0015 |
+| No blood test | 0.0013 |
+| HDL cholesterol | 0.0007 |
+| Glucose, triglycerides, urea, vigorous and moderate activity | < 0.0005 each |
 
 Age dominates; BMI and exam attendance follow. Blood pressure itself is not in the data, which is the main reason performance plateaus near 0.78.
 
@@ -118,6 +141,15 @@ Age dominates; BMI and exam attendance follow. Blood pressure itself is not in t
 5. Step 6 computes permutation importance for the report.
 
 Unchanged: features, logistic regression, and the CatBoost and LightGBM settings.
+
+## What changed in the final version
+
+1. The four clinical ratios were removed (18 → 14 features).
+2. Seed averaging was removed (single seed 42).
+3. The learned blend weights were replaced by an equal 1/3 average.
+4. XGBoost and HistGradientBoosting are no longer trained (they never entered the blend).
+
+The AUC is unchanged (0.7833) and the code is shorter and easier to check.
 
 ## Environment used
 
