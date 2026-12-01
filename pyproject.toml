@@ -1,7 +1,7 @@
 [project]
 name = "cml-project"
 version = "0.1.0"
-description = "Add your description here"
+description = "Predicting hypertension from 11 NHANES health measurements (CML course project)"
 readme = "README.md"
 authors = [
     { name = "datacon10", email = "conor.kelly@bse.eu" }
