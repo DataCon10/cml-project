@@ -7,9 +7,9 @@ app = marimo.App(width="medium")
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    # Extended EDA and feature analysis
+    # Exploratory data and feature analysis
 
-    This notebook adds the analyses missing from `exploratory_data_analysis.py`:
+    This notebook covers the dataset checks and feature analyses behind the final model:
 
     1. Missing values in train and test, and whether being missing relates to hypertension
     2. The two "skipped part of the exam" groups behind our missingness flags
@@ -166,7 +166,7 @@ def _(mo):
     mo.md(r"""
     ### Step 4: Duplicate rows
 
-    Conor's EDA found rows with identical feature values. Who are they, and do identical people
+    The training set contains rows with identical feature values. Who are they, and do identical people
     always have the same label?
     """)
     return
@@ -272,7 +272,8 @@ def _(mo):
     mo.md(r"""
     ### Step 6: A statistical test for every feature
 
-    We add the 7 engineered features (same formulas as `train_and_predict.py`) and test each one:
+    We add the 7 candidate engineered features (the 3 kept in `train_and_predict.py` plus 4 clinical
+    ratios evaluated and later dropped for multicollinearity) and test each one:
 
     - **Continuous:** Mann–Whitney U test, which compares the two groups without assuming a bell curve
       (good for skewed lab values).
@@ -473,10 +474,11 @@ def _(mo):
 
     - BMI and TyG-BMI correlate at +0.95, total and non-HDL cholesterol at +0.91. Each pair is
       almost the same information twice.
-    - That explains the ablation result: removing one ratio changes nothing, because its partner is
-      still there.
-    - For the logistic regression, strongly correlated inputs can make individual coefficients
-      unstable. The **L2 (ridge) penalty** in Conor's model handles this by shrinking them together.
+    - That explains the ablation result: removing the four clinical ratios changes nothing, because
+      their raw partners are already present — so we drop them in the final 14-feature pipeline
+      (`train_and_predict.py`).
+    - For logistic regression, strongly correlated inputs can make individual coefficients unstable;
+      our **L2 (ridge) penalty** handles any remaining collinearity by shrinking them together.
       Tree models are not affected: they simply split on whichever copy is more useful.
     """)
     return
@@ -495,8 +497,9 @@ def _(mo):
     4. **Age alone reaches AUC 0.764,** and the ensemble 0.783: the other measurements add about 0.02.
     5. **Holding age constant,** BMI's link gets stronger, while urea's, glucose's and exercise's
        links mostly disappear: they were partly age in disguise.
-    6. **Several engineered features duplicate raw ones** (BMI ~ TyG-BMI +0.95), which explains why
-       removing them changes nothing; the L2 penalty handles this for the logistic regression.
+    6. **Several candidate clinical ratios duplicate raw features** (BMI ~ TyG-BMI +0.95, total ~
+       non-HDL cholesterol +0.91), which explains why dropping them in the final 14-feature model
+       changes no AUC.
     """)
     return
 

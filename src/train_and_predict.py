@@ -1,26 +1,28 @@
 """
-Hypertension Risk Prediction Pipeline — Lean Alternative (NHANES)
+Predicting Hypertension from 11 Health Measurements (NHANES)
 
-Minimal, leak-free 10-fold ensemble predicting hypertension risk from NHANES
-features without multi-seed bagging, learned blending weights, or parallel pool
-scaffolding:
-  1. Feature Engineering (11 raw + 3 engineered = 14 features):
-       - Missingness flags: `no_mec_exam`, `blood_missing_bmi_present`
-       - Interaction: `bmi_x_age`
-  2. Developer 1 (`create_linear_models`):
-       - Quantile-Normal + 5-knot Cubic Spline L2 `LogisticRegressionCV`
-  3. Developer 2 (`create_boosted_tree_models`):
-       - Single-seed `CatBoost` and `LightGBM`
-  4. 10-Fold Stratified CV & Equal-Weight Averaging:
-       - Evaluates each model out-of-fold, averages test predictions across folds
-         and models (`1/3` each), and saves `predictions.csv`.
-  5. Permutation importance (for the report, slide 12):
-       - Shuffles one feature at a time in each held-out fold and records the
-         drop in LightGBM's AUC; saves `permutation_importance.csv`.
+End-to-end 10-fold cross-validation and prediction pipeline for the
+Computational Machine Learning course project (Alice Pagani & Conor Kelly):
+  1. Feature engineering (11 raw + 3 engineered = 14 features):
+       - Skipped-exam flag (`no_mec_exam`) and no-blood-test flag
+         (`blood_missing_bmi_present`)
+       - Centered Age × BMI interaction (`bmi_x_age`)
+  2. Linear model (`create_linear_models`):
+       - Spline logistic regression (median imputation, quantile-normal
+         transform, 5-knot cubic splines, L2 penalty chosen via inner 5-fold CV)
+  3. Boosted tree models (`create_boosted_tree_models`):
+       - CatBoost (shallow symmetric trees) and LightGBM (small leaf-wise
+         extra-trees), handling missing values natively
+  4. 10-fold stratified CV & equal 1/3 blend:
+       - Scores each model out-of-fold, averages test predictions across
+         10 folds and 3 models (30 fold models total), and writes `predictions.csv`
+  5. Permutation importance (Slide 12):
+       - Shuffles one feature at a time in each held-out fold to measure
+         LightGBM's AUC drop and writes `permutation_importance.csv`
 
-The CV numbers printed here come from one 10-fold split (seed 42). The model
-AUCs in the slides are the average over three repeated 10-fold splits; the
-blend's AUC (0.7833) is the same either way.
+Note: The CV numbers printed here come from a single 10-fold split (seed 42).
+The individual model AUCs in the presentation are averaged over 3 repeated
+10-fold splits; the blend's AUC (0.7833) is the same either way.
 """
 
 from pathlib import Path
@@ -52,20 +54,20 @@ BINARY_COLS = [
 
 
 def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Create the 3 signal-bearing engineered features on top of the 11 raw predictors."""
+    """Add the 3 engineered features that clearly helped in ablation (14 features total)."""
     X = df.drop(columns=["id", "label"], errors="ignore").copy()
 
-    # Informative NHANES clinic/venipuncture participation flags
+    # Missingness flags capturing NHANES exam participation regimes (Slide 5)
     X["no_mec_exam"] = (X["BMXBMI"].isna() & X["LBXTC"].isna()).astype(int)
     X["blood_missing_bmi_present"] = (X["BMXBMI"].notna() & X["LBXTC"].isna()).astype(int)
 
-    # Centered Age x BMI interaction (captures steeper BMI risk in younger adults)
+    # Centered Age x BMI interaction for the linear model (Slide 7)
     X["bmi_x_age"] = (X["BMXBMI"] - 28.0) * (X["RIDAGEYR"] - 50.0)
     return X
 
 
 def create_linear_models() -> dict:
-    """[Developer 1] Quantile-Normal + 5-knot Cubic Spline L2 Logistic Regression."""
+    """Spline logistic regression: reshapes each measurement into a bell curve, then lets its effect bend."""
     continuous_pipe = Pipeline([
         ("impute", SimpleImputer(strategy="median")),
         ("quantile_normal", QuantileTransformer(output_distribution="normal", random_state=42)),
@@ -99,7 +101,8 @@ def create_linear_models() -> dict:
 
 
 def create_boosted_tree_models() -> dict:
-    """[Developer 2] Single-seed CatBoost and LightGBM classifiers."""
+    """Boosted tree models (CatBoost and LightGBM); both handle missing values natively."""
+    # Adds shallow, symmetric trees one at a time, each fixing the previous ones' mistakes
     catboost = CatBoostClassifier(
         iterations=750,
         learning_rate=0.02,
@@ -114,6 +117,7 @@ def create_boosted_tree_models() -> dict:
         allow_writing_files=False,
     )
 
+    # Grows small trees leaf by leaf, with extra randomness so they differ more
     lightgbm = LGBMClassifier(
         n_estimators=700,
         learning_rate=0.015,
@@ -253,7 +257,7 @@ def main() -> None:
     cv_splits = list(StratifiedKFold(n_splits=10, shuffle=True, random_state=42).split(X_train, y_train))
     oof_preds, test_preds, summary_rows = evaluate_models(models, X_train, y_train, X_test, cv_splits)
 
-    # Equal-weight (1/3) average across the 3 model families (zero learned meta-parameters)
+    # Simple equal 1/3 average across the three models — nothing extra to tune or overfit (Slide 10)
     ensemble_oof = np.mean(list(oof_preds.values()), axis=0)
     ensemble_test = np.mean(list(test_preds.values()), axis=0)
 
