@@ -1,0 +1,24 @@
+[project]
+name = "cml-project"
+version = "0.1.0"
+description = "Predicting hypertension from 11 NHANES health measurements (CML course project)"
+readme = "README.md"
+authors = [
+    { name = "datacon10", email = "conor.kelly@bse.eu" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "catboost>=1.2.10",
+    "lightgbm>=4.7.0",
+    "marimo>=0.25.2",
+    "matplotlib>=3.11.2",
+    "pandas>=3.1.1",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
+    "seaborn>=0.13.2",
+    "xgboost>=3.4.1",
+]
+
+[tool.uv]
+# Plain scripts in src/, not an installable package
+package = false

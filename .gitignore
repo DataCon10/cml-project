@@ -218,3 +218,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+data/
+
+# Local artefacts (not part of the submission)
+catboost_info/
+Claude outputs/
+.DS_Store
