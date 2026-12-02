@@ -17,7 +17,6 @@ In about a minute this writes `predictions.csv` (the submission) and
 
 - `src/train_and_predict.py`: the final model (data → features → 3 models → equal blend → predictions)
 - `src/eda.py`: exploratory analysis
-- `EXPERIMENTS.md`: full experiment log (ablations, tuning, 11 model families, blending)
 - `predictions.csv`, `permutation_importance.csv`: outputs of the final script
 
 Note: the model AUCs in the slides average three repeated 10-fold splits, so they
